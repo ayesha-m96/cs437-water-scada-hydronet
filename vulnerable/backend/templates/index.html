@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Municipal Water Distribution SCADA</title>
+<style>
+  :root{
+    --bg1:#0a1626; --bg2:#0d2039; --panel:#10233b; --panel2:#0c1b2e;
+    --line:#1d3a5c; --line2:#28517d;
+    --cyan:#22d3ee; --teal:#2dd4bf; --green:#37d67a; --amber:#f5a524; --red:#f24b4b;
+    --txt:#d3dfee; --muted:#6f879f; --muted2:#4f6a85;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Segoe UI",Roboto,-apple-system,system-ui,sans-serif;
+    background:radial-gradient(1200px 700px at 80% -10%, #12304f 0%, var(--bg2) 40%, var(--bg1) 100%);
+    color:var(--txt); min-height:100vh; font-size:13px; letter-spacing:.2px;
+  }
+  .app{display:grid; grid-template-columns:210px 1fr; grid-template-rows:52px 1fr; min-height:100vh}
+  /* top bar */
+  header{
+    grid-column:1 / 3; display:flex; align-items:center; gap:18px;
+    padding:0 18px; background:linear-gradient(90deg,#0c1d33,#0e2440);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:center; gap:10px; font-weight:600; letter-spacing:.4px}
+  .logo{width:26px;height:26px;border:1.5px solid var(--cyan);border-radius:6px;display:grid;place-items:center;color:var(--cyan)}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:10.5px;letter-spacing:1px}
+  .topspacer{flex:1}
+  .chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line2);border-radius:20px;background:#0c1f36;font-size:11.5px;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.amber{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  .clock{font-variant-numeric:tabular-nums;color:var(--txt);font-size:12.5px}
+  .op{display:flex;align-items:center;gap:8px;color:var(--muted)}
+  .avatar{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--cyan),var(--teal));display:grid;place-items:center;color:#06202c;font-weight:700;font-size:12px}
+  /* sidebar */
+  nav{background:var(--panel2);border-right:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;gap:3px}
+  nav .sec{color:var(--muted2);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;margin:14px 10px 6px}
+  nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:12.5px;cursor:pointer}
+  nav a .ico{width:16px;height:16px;opacity:.8}
+  nav a:hover{background:#132a40;color:var(--txt)}
+  nav a.active{background:linear-gradient(90deg,#123a5a,#10233b);color:#fff;box-shadow:inset 2px 0 0 var(--cyan)}
+  /* main */
+  main{padding:18px;overflow:auto}
+  .pagehead{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+  .pagehead h1{font-size:17px;font-weight:600}
+  .pagehead .crumb{color:var(--muted);font-size:12px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden}
+  .kpi::after{content:"";position:absolute;right:-20px;top:-20px;width:70px;height:70px;border-radius:50%;background:radial-gradient(circle,rgba(34,211,238,.12),transparent 70%)}
+  .kpi .lbl{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+  .kpi .val{font-size:26px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+  .kpi .val span{font-size:13px;color:var(--muted);font-weight:400}
+  .kpi.alert .val{color:var(--amber)}
+  .grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:16px}
+  .card h2{font-size:12.5px;font-weight:600;padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;color:#e7eef7}
+  .card h2 .tag{font-weight:400;color:var(--muted);font-size:11px}
+  .card .body{padding:16px}
+  /* reservoir cards */
+  .resv{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tank{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;gap:14px}
+  .gauge{width:46px;flex:none;border:1px solid var(--line2);border-radius:7px;background:#07131f;position:relative;overflow:hidden}
+  .gauge .fill{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(180deg,var(--cyan),#1b7fa8);transition:height .6s ease}
+  .gauge .pct{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:13px;color:#eafcff;text-shadow:0 1px 3px #000;z-index:2}
+  .tank .meta{flex:1;display:flex;flex-direction:column;gap:6px}
+  .tank .meta .name{font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:7px}
+  .tank .row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+  .tank .row b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
+  .tilesB{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  .tilesB .t{background:#0a1826;border:1px solid var(--line);border-radius:7px;padding:7px 9px}
+  .tilesB .t .k{color:var(--muted);font-size:9.5px;text-transform:uppercase;letter-spacing:.6px}
+  .tilesB .t .v{color:var(--txt);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;margin-top:2px}
+  .tilesB .t .v small{font-size:10px;color:var(--muted);font-weight:400}
+  .tank .sensors{margin-top:9px}
+  .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;letter-spacing:.4px}
+  .st-ok{background:rgba(55,214,122,.14);color:var(--green)}
+  .st-warn{background:rgba(245,165,36,.16);color:var(--amber)}
+  .st-off{background:rgba(242,75,75,.16);color:var(--red)}
+  /* tables */
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--muted);font-weight:500;font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:9px 10px;border-bottom:1px solid #15283c;font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:none}
+  .bar{height:5px;background:#0a1826;border-radius:4px;overflow:hidden;width:90px;display:inline-block;vertical-align:middle;margin-left:8px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--cyan))}
+  .toggle{font-size:10px;padding:2px 8px;border-radius:5px;border:1px solid var(--line2);color:var(--muted)}
+  .toggle.auto{color:var(--cyan);border-color:#1d5c72}
+  /* log */
+  .log{font-family:"Cascadia Code",Consolas,monospace;font-size:11px;max-height:360px;overflow:auto}
+  .logline{display:flex;gap:10px;padding:6px 16px;border-bottom:1px solid #13233a;align-items:baseline}
+  .logline .t{color:var(--muted2);flex:none;font-variant-numeric:tabular-nums}
+  .logline .sev{flex:none;width:58px;font-weight:700;font-size:9.5px;letter-spacing:.5px}
+  .sev.info{color:var(--cyan)} .sev.warn{color:var(--amber)} .sev.crit{color:var(--red)} .sev.ok{color:var(--green)}
+  .logline .msg{color:var(--txt)}
+  .valves{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .valve{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+  .valve .vn{font-size:11.5px;color:var(--muted)}
+  .valve .vv{font-weight:600;font-size:12px}
+  .foot{color:var(--muted2);font-size:10.5px;text-align:center;padding:18px 0 8px}
+  /* alert banner (Northbay pattern, your palette) */
+  .banner{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:11px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+  .banner .bt{font-weight:700;font-size:12.5px;letter-spacing:.3px;flex:none}
+  .banner .bd{flex:1;color:var(--muted);font-size:12px}
+  .banner.crit{border-color:#5a2730;background:rgba(242,75,75,.08)}
+  .banner.crit .bt{color:var(--red)}
+  .banner .ack{border:1px solid var(--line2);background:#0c1f36;color:var(--txt);border-radius:7px;padding:7px 13px;font-size:11.5px;cursor:pointer}
+  .banner .ack:hover{border-color:var(--cyan);color:var(--cyan)}
+  /* quality tags on readings */
+  .qtag{font-size:9.5px;letter-spacing:.4px;color:var(--green);display:inline-flex;align-items:center;gap:5px;font-weight:600}
+  .qtag .qd{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+  .qtag.warn{color:var(--amber)} .qtag.warn .qd{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+  @media(max-width:900px){.app{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.resv{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}nav{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+      </div>
+      <div>Hydronet SCADA<small>MUNICIPAL WATER DISTRIBUTION</small></div>
+    </div>
+    <div class="topspacer"></div>
+    <div class="chip"><span class="dot"></span> System Online</div>
+    <div class="chip">Protocol: <b style="color:var(--teal);margin-left:4px">Modbus TCP</b></div>
+    <div class="chip"><span class="dot amber"></span> 1 Alert</div>
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="op"><div class="avatar">OP</div><span>{{ operator }}</span><a href="{{ url_for('logout') }}" title="Sign out" style="color:var(--muted);text-decoration:none;margin-left:4px">⏻</a></div>
+  </header>
+
+  <nav>
+    <div class="sec">Monitoring</div>
+    <a class="active"><span class="ico">▣</span> Overview</a>
+    <a><span class="ico">◴</span> Reservoirs</a>
+    <a><span class="ico">⟳</span> Pumps &amp; Valves</a>
+    <a><span class="ico">▤</span> Event Logs</a>
+    <div class="sec">Operations</div>
+    <a><span class="ico">⎙</span> Reports</a>
+    <a><span class="ico">⚙</span> Settings</a>
+    <a><span class="ico">⚿</span> Admin / Users</a>
+  </nav>
+
+  <main>
+    <div class="pagehead">
+      <h1>Control Room Overview</h1>
+      <span class="crumb">Central SCADA · 3 reservoirs monitored</span>
+    </div>
+
+    <div class="banner crit">
+      <span class="bt">⚠ OVERFLOW</span>
+      <span class="bd">Reservoir North overflow sensor triggered at 03:12 · level above safety threshold · verification required before reset</span>
+      <button class="ack" onclick="this.closest('.banner').style.display='none'">Acknowledge</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Total Volume</div><div class="val" id="k-vol">18,420 <span>m³</span></div></div>
+      <div class="kpi"><div class="lbl">Active Pumps</div><div class="val">3 <span>/ 4</span></div></div>
+      <div class="kpi"><div class="lbl">Avg Pressure</div><div class="val" id="k-pres">4.2 <span>bar</span></div></div>
+      <div class="kpi alert"><div class="lbl">Overflow Alerts</div><div class="val">1 <span>today</span></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Reservoir Status <span class="tag">live · updates every 60s</span></h2>
+      <div class="body">
+        <div class="resv" id="resv"></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Pump Stations <span class="tag">Modbus holding registers</span></h2>
+          <div class="body" style="padding:0">
+            <table>
+              <thead><tr><th>Pump</th><th>Speed (RPM)</th><th>Pressure</th><th>Status</th><th>Mode</th></tr></thead>
+              <tbody id="pumps"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Valve Positions</h2>
+          <div class="body">
+            <div class="valves" id="valves"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Event Log <span class="tag">real-time</span></h2>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <div class="foot">Hydronet SCADA v1.0 · simulated environment for CS 437 · last sync <span id="sync">now</span></div>
+  </main>
+</div>
+
+<script>
+// ---- demo data (stand-in for Modbus reads; real app pulls these from the PLC simulators) ----
+const reservoirs=[
+  {name:"Reservoir North", level:72, vol:8120, pres:4.6, in:142, out:120, comm:"ok"},
+  {name:"Reservoir Central", level:58, vol:6480, pres:4.1, in:98, out:110, comm:"ok"},
+  {name:"Reservoir East", level:34, vol:3820, pres:3.4, in:60, out:88, comm:"warn"},
+];
+const pumps=[
+  {id:"PMP-01", rpm:1480, pres:4.6, status:"ok", mode:"auto"},
+  {id:"PMP-02", rpm:1510, pres:4.1, status:"ok", mode:"auto"},
+  {id:"PMP-03", rpm:0,    pres:0.0, status:"off", mode:"manual"},
+  {id:"PMP-04", rpm:1360, pres:3.4, status:"ok", mode:"auto"},
+];
+const valves=[
+  {n:"V-101 Inlet North", v:"OPEN 100%"},{n:"V-102 Inlet Central", v:"OPEN 80%"},
+  {n:"V-103 Inlet East", v:"OPEN 45%"},{n:"V-201 Bypass", v:"CLOSED"},
+];
+const stMap={ok:["st-ok","ONLINE"],warn:["st-warn","DEGRADED"],off:["st-off","OFFLINE"]};
+
+function renderResv(){
+  document.getElementById("resv").innerHTML=reservoirs.map(r=>{
+    const [cls,txt]=stMap[r.comm]||stMap.ok;
+    const fillClr = r.level<40? "linear-gradient(180deg,#f5a524,#9a6410)" : "linear-gradient(180deg,var(--cyan),#1b7fa8)";
+    return `<div class="tank">
+      <div class="gauge"><div class="fill" style="height:${r.level}%;background:${fillClr}"></div><div class="pct">${r.level}%</div></div>
+      <div class="meta">
+        <div class="name">${r.name} <span class="status ${cls}">${txt}</span></div>
+        <div class="tilesB">
+          <div class="t"><div class="k">Volume</div><div class="v">${r.vol.toLocaleString()} <small>m³</small></div></div>
+          <div class="t"><div class="k">Pressure</div><div class="v">${r.pres.toFixed(1)} <small>bar</small></div></div>
+          <div class="t"><div class="k">Inflow</div><div class="v">${r.in} <small>m³/h</small></div></div>
+          <div class="t"><div class="k">Outflow</div><div class="v">${r.out} <small>m³/h</small></div></div>
+        </div>
+        <div class="sensors"><span class="qtag ${r.comm==='warn'?'warn':''}"><span class="qd"></span>${r.comm==='warn'?'Sensors degraded · recheck':'Sensors agree · quality good'}</span></div>
+      </div></div>`;
+  }).join("");
+}
+function renderPumps(){
+  document.getElementById("pumps").innerHTML=pumps.map(p=>{
+    const [cls,txt]=stMap[p.status]||stMap.ok;
+    const pct=Math.min(100,p.rpm/16);
+    return `<tr>
+      <td><b>${p.id}</b></td>
+      <td>${p.rpm} <span class="bar"><i style="width:${pct}%"></i></span></td>
+      <td>${p.pres.toFixed(1)} bar</td>
+      <td><span class="status ${cls}">${txt}</span></td>
+      <td><span class="toggle ${p.mode==='auto'?'auto':''}">${p.mode.toUpperCase()}</span></td>
+    </tr>`;
+  }).join("");
+}
+function renderValves(){
+  document.getElementById("valves").innerHTML=valves.map(v=>
+    `<div class="valve"><span class="vn">${v.n}</span><span class="vv" style="color:${v.v.startsWith('CLOSED')?'var(--muted)':'var(--teal)'}">${v.v}</span></div>`
+  ).join("");
+}
+// ---- event log ----
+const seed=[
+  ["ok","OPERATOR","operator1 authenticated from 10.4.2.11"],
+  ["info","READ","Modbus poll cycle complete · 3 PLCs · 48 registers"],
+  ["warn","LEVEL","Reservoir East level 34% below advisory threshold (40%)"],
+  ["info","PUMP","PMP-03 stopped by operator (manual mode)"],
+  ["info","VALVE","V-103 position changed 60% → 45%"],
+  ["crit","OVERFLOW","Reservoir North overflow sensor triggered 03:12"],
+  ["ok","COMMS","PLC-2 heartbeat restored"],
+];
+const samples=[
+  ["info","READ","Modbus poll cycle complete · 48 registers"],
+  ["info","LEVEL","Reservoir Central level 58% nominal"],
+  ["warn","PRESS","PMP-04 pressure drop detected 3.4 bar"],
+  ["info","PUMP","PMP-01 speed adjusted → 1480 RPM (auto)"],
+  ["ok","COMMS","PLC-1 heartbeat ok · 2ms"],
+  ["info","VALVE","V-101 holding OPEN 100%"],
+];
+const logEl=document.getElementById("log");
+function line(sev,tag,msg,t){
+  const el=document.createElement("div");el.className="logline";
+  el.innerHTML=`<span class="t">${t}</span><span class="sev ${sev}">${tag}</span><span class="msg">${msg}</span>`;
+  return el;
+}
+function nowStr(){const d=new Date();return d.toTimeString().slice(0,8);}
+seed.forEach((l,i)=>{const d=new Date(Date.now()-(seed.length-i)*61000);logEl.appendChild(line(l[0],l[1],l[2],d.toTimeString().slice(0,8)));});
+logEl.scrollTop=logEl.scrollHeight;
+setInterval(()=>{
+  const s=samples[Math.floor(Math.random()*samples.length)];
+  logEl.appendChild(line(s[0],s[1],s[2],nowStr()));
+  while(logEl.children.length>40)logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop=logEl.scrollHeight;
+  document.getElementById("sync").textContent=nowStr();
+},4000);
+// ---- light live fluctuation so it feels real ----
+setInterval(()=>{
+  reservoirs.forEach(r=>{r.level=Math.max(8,Math.min(96,r.level+(Math.random()*2-1)));r.level=Math.round(r.level);});
+  renderResv();
+},6000);
+function clock(){document.getElementById("clock").textContent=nowStr();}
+setInterval(clock,1000);clock();
+renderResv();renderPumps();renderValves();
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reset Password · Hydronet SCADA</title>
+<style>
+  :root{
+    --bg1:#0a1626;--bg2:#0d2039;--panel:#10233b;--panel2:#0c1b2e;
+    --line:#1d3a5c;--line2:#28517d;
+    --cyan:#22d3ee;--teal:#2dd4bf;--green:#37d67a;--amber:#f5a524;--red:#f24b4b;
+    --txt:#d3dfee;--muted:#6f879f;--muted2:#4f6a85;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Segoe UI",Roboto,-apple-system,system-ui,sans-serif;
+    background:radial-gradient(1200px 700px at 80% -10%, #12304f 0%, var(--bg2) 40%, var(--bg1) 100%);
+    color:var(--txt);min-height:100vh;display:grid;place-items:center;font-size:13px;padding:20px;
+  }
+  .wrap{width:100%;max-width:400px}
+  .brand{display:flex;align-items:center;justify-content:center;gap:11px;margin-bottom:20px}
+  .logo{width:38px;height:38px;border:1.5px solid var(--cyan);border-radius:9px;display:grid;place-items:center;color:var(--cyan)}
+  .brand .n{font-size:18px;font-weight:600;letter-spacing:.4px}
+  .brand .n small{display:block;font-weight:400;color:var(--muted);font-size:10px;letter-spacing:1.4px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  /* stepper */
+  .steps{display:flex;align-items:center;gap:6px;margin-bottom:20px}
+  .step{display:flex;align-items:center;gap:7px;color:var(--muted2);font-size:11px;flex:none}
+  .step .num{width:22px;height:22px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;font-size:11px;font-weight:700}
+  .step.active{color:var(--txt)} .step.active .num{background:var(--cyan);border-color:var(--cyan);color:#06202c}
+  .step.done .num{background:rgba(55,214,122,.15);border-color:var(--green);color:var(--green)}
+  .seg{flex:1;height:1px;background:var(--line)}
+  .card h1{font-size:15px;font-weight:600;margin-bottom:4px}
+  .card .sub{color:var(--muted);font-size:12px;margin-bottom:18px}
+  label{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin:12px 0 6px}
+  input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;color:var(--txt);font-size:13px;outline:none}
+  input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+  .code{display:flex;gap:9px;justify-content:space-between;margin-top:6px}
+  .code input{text-align:center;font-size:20px;font-weight:700;padding:12px 0;font-variant-numeric:tabular-nums;letter-spacing:1px}
+  .btn{width:100%;margin-top:20px;background:linear-gradient(90deg,var(--cyan),var(--teal));color:#06202c;border:none;border-radius:8px;padding:12px;font-size:13px;font-weight:700;cursor:pointer}
+  .btn:hover{filter:brightness(1.07)}
+  .ghost{background:none;border:1px solid var(--line2);color:var(--muted);margin-top:10px}
+  .ghost:hover{color:var(--txt);border-color:var(--muted)}
+  .meta{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:11.5px;color:var(--muted)}
+  .meta a{color:var(--cyan);text-decoration:none} .meta a:hover{text-decoration:underline}
+  .panel{display:none} .panel.show{display:block}
+  .hint{margin-top:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:11px;line-height:1.5}
+  .back{text-align:center;margin-top:16px}
+  .back a{color:var(--muted);font-size:11.5px;text-decoration:none} .back a:hover{color:var(--txt)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></div>
+    <div class="n">Hydronet SCADA<small>PASSWORD RECOVERY</small></div>
+  </div>
+
+  <div class="card">
+    <div class="steps">
+      <div class="step active" id="s1"><span class="num">1</span> Request</div>
+      <div class="seg"></div>
+      <div class="step" id="s2"><span class="num">2</span> Verify</div>
+      <div class="seg"></div>
+      <div class="step" id="s3"><span class="num">3</span> New password</div>
+    </div>
+
+    <!-- Step 1: request code -->
+    <div class="panel show" id="p1">
+      <h1>Reset your password</h1>
+      <div class="sub">Enter your operator ID and we will send a recovery code to your registered email.</div>
+      <label for="uid">Operator ID or email</label>
+      <input id="uid" type="text" placeholder="e.g. operator1" required>
+      <button class="btn" onclick="go(2)">Send reset code</button>
+      <div class="back"><a href="{{ url_for('login') }}">← Back to sign in</a></div>
+    </div>
+
+    <!-- Step 2: verify code (this is the brute-force surface) -->
+    <div class="panel" id="p2">
+      <h1>Enter recovery code</h1>
+      <div class="sub">We sent a 6-digit code to your registered email. It expires in 15 minutes.</div>
+      <div class="code">
+        <input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric">
+        <input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric">
+      </div>
+      <div class="meta"><span>Code expires in 14:52</span><a href="#" onclick="return false">Resend code</a></div>
+      <button class="btn" onclick="go(3)">Verify code</button>
+      <button class="btn ghost" onclick="go(1)">Use a different ID</button>
+    </div>
+
+    <!-- Step 3: new password -->
+    <div class="panel" id="p3">
+      <h1>Set a new password</h1>
+      <div class="sub">Choose a new password for your operator account.</div>
+      <label for="np">New password</label>
+      <input id="np" type="password" placeholder="••••••••">
+      <label for="cp">Confirm password</label>
+      <input id="cp" type="password" placeholder="••••••••">
+      <button class="btn" onclick="window.location.href='{{ url_for('login') }}'">Update password</button>
+    </div>
+  </div>
+
+  <div class="back"><a href="{{ url_for('dashboard') }}" style="color:var(--muted2);font-size:10.5px">Hydronet SCADA v1.0 · CS 437</a></div>
+</div>
+
+<script>
+function go(n){
+  for(let i=1;i<=3;i++){
+    document.getElementById('p'+i).classList.toggle('show', i===n);
+    const s=document.getElementById('s'+i);
+    s.classList.toggle('active', i===n);
+    s.classList.toggle('done', i<n);
+  }
+  // auto-advance between code boxes on step 2
+  if(n===2){
+    const boxes=[...document.querySelectorAll('#p2 .code input')];
+    boxes.forEach((b,i)=>{b.value='';b.oninput=()=>{if(b.value&&boxes[i+1])boxes[i+1].focus();};});
+    boxes[0].focus();
+  }
+}
+</script>
+</body>
+</html>
