@@ -68,6 +68,12 @@
   .tank .meta .name{font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:7px}
   .tank .row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
   .tank .row b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
+  .tilesB{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  .tilesB .t{background:#0a1826;border:1px solid var(--line);border-radius:7px;padding:7px 9px}
+  .tilesB .t .k{color:var(--muted);font-size:9.5px;text-transform:uppercase;letter-spacing:.6px}
+  .tilesB .t .v{color:var(--txt);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;margin-top:2px}
+  .tilesB .t .v small{font-size:10px;color:var(--muted);font-weight:400}
+  .tank .sensors{margin-top:9px}
   .status{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;letter-spacing:.4px}
   .st-ok{background:rgba(55,214,122,.14);color:var(--green)}
   .st-warn{background:rgba(245,165,36,.16);color:var(--amber)}
@@ -219,11 +225,13 @@ function renderResv(){
       <div class="gauge"><div class="fill" style="height:${r.level}%;background:${fillClr}"></div><div class="pct">${r.level}%</div></div>
       <div class="meta">
         <div class="name">${r.name} <span class="status ${cls}">${txt}</span></div>
-        <div class="row"><span>Volume</span><b>${r.vol.toLocaleString()} m³</b></div>
-        <div class="row"><span>Pressure</span><b>${r.pres.toFixed(1)} bar</b></div>
-        <div class="row"><span>Inflow</span><b>${r.in} m³/h</b></div>
-        <div class="row"><span>Outflow</span><b>${r.out} m³/h</b></div>
-        <div class="row"><span>Sensors</span><span class="qtag ${r.comm==='warn'?'warn':''}"><span class="qd"></span>${r.comm==='warn'?'DEGRADED · recheck':'agree · quality good'}</span></div>
+        <div class="tilesB">
+          <div class="t"><div class="k">Volume</div><div class="v">${r.vol.toLocaleString()} <small>m³</small></div></div>
+          <div class="t"><div class="k">Pressure</div><div class="v">${r.pres.toFixed(1)} <small>bar</small></div></div>
+          <div class="t"><div class="k">Inflow</div><div class="v">${r.in} <small>m³/h</small></div></div>
+          <div class="t"><div class="k">Outflow</div><div class="v">${r.out} <small>m³/h</small></div></div>
+        </div>
+        <div class="sensors"><span class="qtag ${r.comm==='warn'?'warn':''}"><span class="qd"></span>${r.comm==='warn'?'Sensors degraded · recheck':'Sensors agree · quality good'}</span></div>
       </div></div>`;
   }).join("");
 }
