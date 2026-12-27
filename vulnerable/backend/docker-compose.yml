@@ -1,0 +1,54 @@
+# Hydronet SCADA - database + (optional) app, via Docker.
+#
+# This file lives in vulnerable/backend/ next to app.py and Dockerfile.
+#
+# RECOMMENDED for development ("DB in Docker, app on your machine"):
+#     docker compose up -d db
+# That starts ONLY MariaDB, listening on localhost:3306. You never install
+# MySQL on Windows. Then you run the Flask app the normal way on your machine
+# (see SID_SETUP.md). This keeps the team's existing run flow almost unchanged.
+#
+# OPTIONAL ("everything in Docker"): docker compose up --build
+# This also builds and runs the Flask app in a container. If you use this,
+# remove the line `RUN python init_db.py` from the Dockerfile (the DB isn't
+# up at build time), because the `command:` below runs init at startup instead.
+
+services:
+  db:
+    image: mariadb:11
+    container_name: hydronet-db
+    environment:
+      MARIADB_DATABASE: hydronet
+      MARIADB_USER: hydronet
+      MARIADB_PASSWORD: hydronet
+      MARIADB_ROOT_PASSWORD: rootpw
+    ports:
+      - "3307:3306"          # host:container -> reachable at 127.0.0.1:3306
+    volumes:
+      - hydronet_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Optional: only used by `docker compose up --build`.
+  app:
+    build: .
+    container_name: hydronet-app
+    command: sh -c "python init_db.py && python app.py"
+    environment:
+      SECRET_KEY: dev-secret-change-me
+      DB_HOST: db              # inside the compose network the DB is called "db"
+      DB_PORT: "3307"
+      DB_USER: hydronet
+      DB_PASSWORD: hydronet
+      DB_NAME: hydronet
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  hydronet_db:

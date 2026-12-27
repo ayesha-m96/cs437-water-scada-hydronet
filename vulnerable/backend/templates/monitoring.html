@@ -1,0 +1,109 @@
+<!doctype html>
+<html>
+<head>
+  <title>Monitoring - Hydronet SCADA</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0f1a24; color:#e6edf3; margin:0; padding:1.5rem 2rem; }
+    h1 { font-size:1.3rem; color:#7fd1ff; margin-bottom:1.25rem; }
+    a { color:#7fd1ff; }
+
+    .cards { display:flex; flex-wrap:wrap; gap:.75rem; margin-bottom:1.5rem; }
+    .card { background:#15232f; border:1px solid #243444; border-radius:8px; padding:.75rem 1rem; min-width:110px; }
+    .card .n { font-size:1.5rem; font-weight:bold; }
+    .card .lbl { font-size:.75rem; color:#8ea2b3; text-transform:uppercase; letter-spacing:.03em; }
+
+    .badge { display:inline-block; padding:.15rem .5rem; border-radius:12px; font-size:.75rem; font-weight:bold; }
+    .type-sqli { background:#4a1d1d; color:#ff9b9b; }
+    .type-ssrf { background:#4a301d; color:#ffc08a; }
+    .type-bruteforce { background:#4a431d; color:#f3e08a; }
+    .type-xxe { background:#1d3f4a; color:#8adfff; }
+    .type-traversal { background:#2f1d4a; color:#c89bff; }
+    .type-modbus_write { background:#1d4a2a; color:#8affab; }
+    .type-none { background:#2a2a2a; color:#aaa; }
+
+    .sev-low { color:#8ea2b3; }
+    .sev-medium { color:#f3e08a; }
+    .sev-high { color:#ffc08a; }
+    .sev-critical { color:#ff6b6b; font-weight:bold; }
+
+    .blocked-yes { color:#8affab; }
+    .blocked-no { color:#ff9b9b; }
+
+    form.filters { margin-bottom:1rem; display:flex; gap:.5rem; align-items:center; }
+    select, button { background:#15232f; color:#e6edf3; border:1px solid #2d4254; border-radius:6px; padding:.4rem .6rem; }
+    button { background:#2f7bbf; cursor:pointer; border:none; }
+    button:hover { background:#3b8fd8; }
+
+    table { width:100%; border-collapse: collapse; font-size:.85rem; }
+    th, td { padding:.5rem .6rem; border-bottom:1px solid #22303d; text-align:left; vertical-align:top; }
+    th { color:#8ea2b3; text-transform:uppercase; font-size:.72rem; letter-spacing:.03em; }
+    tr:hover { background:#14222e; }
+
+    details summary { cursor:pointer; color:#7fd1ff; }
+    pre { white-space:pre-wrap; word-break:break-all; background:#0b141b; padding:.5rem; border-radius:6px; margin:.4rem 0 0; font-size:.78rem; }
+  </style>
+</head>
+<body>
+  <h1>Attack Monitoring &amp; Classification</h1>
+
+  <div class="cards">
+    <div class="card"><div class="n">{{ total }}</div><div class="lbl">Total events</div></div>
+    {% for t in attack_types %}
+    <div class="card"><div class="n">{{ type_counts.get(t, 0) }}</div><div class="lbl">{{ t }}</div></div>
+    {% endfor %}
+    <div class="card"><div class="n" style="color:#ff9b9b">{{ blocked_counts.get(0, 0) }}</div><div class="lbl">Allowed</div></div>
+    <div class="card"><div class="n" style="color:#8affab">{{ blocked_counts.get(1, 0) }}</div><div class="lbl">Blocked</div></div>
+  </div>
+
+  <form class="filters" method="GET">
+    <select name="attack_type">
+      <option value="">All types</option>
+      {% for t in attack_types %}
+      <option value="{{ t }}" {% if f_type == t %}selected{% endif %}>{{ t }}</option>
+      {% endfor %}
+    </select>
+    <select name="severity">
+      <option value="">All severities</option>
+      {% for s in severities %}
+      <option value="{{ s }}" {% if f_sev == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filter</button>
+    <a href="{{ url_for('monitoring') }}">Clear</a>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Time</th><th>Source IP</th><th>Endpoint</th><th>Method</th>
+        <th>Operator</th><th>Type</th><th>Severity</th><th>Blocked</th><th>Detail</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.ts }}</td>
+        <td>{{ r.source_ip }}</td>
+        <td>{{ r.endpoint }}</td>
+        <td>{{ r.http_method }}</td>
+        <td>{{ r.operator or '-' }}</td>
+        <td><span class="badge type-{{ r.attack_type }}">{{ r.attack_type }}</span></td>
+        <td class="sev-{{ r.severity }}">{{ r.severity }}</td>
+        <td class="{{ 'blocked-yes' if r.blocked else 'blocked-no' }}">{{ 'yes' if r.blocked else 'no' }}</td>
+        <td>
+          <details>
+            <summary>view</summary>
+            <div><b>params:</b> <pre>{{ r.params }}</pre></div>
+            <div><b>raw request:</b> <pre>{{ r.raw_request }}</pre></div>
+          </details>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="color:#8ea2b3;">No events logged yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p style="margin-top:1.5rem;"><a href="{{ url_for('dashboard') }}">&larr; Back to dashboard</a></p>
+</body>
+</html>

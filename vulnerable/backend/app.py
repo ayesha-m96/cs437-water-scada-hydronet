@@ -121,6 +121,74 @@ def reset_set():
 #         URL/IP server-side, lettable to reach internal Modbus hosts (port 502).
 # ---------------------------------------------------------------------------
 
+ATTACK_TYPES = ["sqli", "ssrf", "bruteforce", "xxe", "traversal", "modbus_write", "none"]
+SEVERITIES = ["low", "medium", "high", "critical"]
+
+
+@app.route("/monitoring")
+@login_required
+def monitoring():
+    """
+    Monitoring & attack-classification dashboard.
+
+    Reads attack_logs (written by log_event()/log_from_request() -- the
+    shared logging function every team member's code calls) and shows:
+      - total events + a per-attack_type breakdown (the "classification")
+      - allowed vs. blocked counts (0 = vulnerable build let it through,
+        1 = patched build rejected it)
+      - a filterable table of individual events with full request detail
+
+    Only ever does parameterized reads -- this page is not supposed to be
+    one of the vulnerabilities, so filters are validated against a fixed
+    allow-list before they ever touch SQL.
+    """
+    db = get_db()
+
+    # Validate filters against known values before using them in SQL --
+    # anything else is silently ignored rather than passed through.
+    f_type = request.args.get("attack_type") or ""
+    f_sev = request.args.get("severity") or ""
+    f_type = f_type if f_type in ATTACK_TYPES else ""
+    f_sev = f_sev if f_sev in SEVERITIES else ""
+
+    where_parts = []
+    params = []
+    if f_type:
+        where_parts.append("attack_type = ?")
+        params.append(f_type)
+    if f_sev:
+        where_parts.append("severity = ?")
+        params.append(f_sev)
+    where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
+
+    rows = db.execute(
+        f"SELECT * FROM attack_logs {where_sql} ORDER BY ts DESC LIMIT 200",
+        tuple(params) if params else None,
+    ).fetchall()
+
+    type_counts_rows = db.execute(
+        "SELECT attack_type, COUNT(*) AS cnt FROM attack_logs GROUP BY attack_type"
+    ).fetchall()
+    type_counts = {r["attack_type"]: r["cnt"] for r in type_counts_rows}
+
+    blocked_rows = db.execute(
+        "SELECT blocked, COUNT(*) AS cnt FROM attack_logs GROUP BY blocked"
+    ).fetchall()
+    blocked_counts = {int(r["blocked"]): r["cnt"] for r in blocked_rows}
+
+    total = sum(type_counts.values())
+
+    return render_template(
+        "monitoring.html",
+        rows=rows,
+        type_counts=type_counts,
+        blocked_counts=blocked_counts,
+        total=total,
+        attack_types=ATTACK_TYPES,
+        severities=SEVERITIES,
+        f_type=f_type,
+        f_sev=f_sev,
+    )
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
