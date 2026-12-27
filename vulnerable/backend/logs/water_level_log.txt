@@ -1,0 +1,5 @@
+2026-12-27 00:00:01  North Reservoir   level=78.4%  volume=47040m3
+2026-12-27 00:01:01  North Reservoir   level=78.3%  volume=46980m3
+2026-12-27 00:02:01  North Reservoir   level=78.5%  volume=47100m3
+2026-12-27 00:03:01  Central Reservoir level=64.1%  volume=51280m3
+2026-12-27 00:04:01  South Reservoir   level=71.0%  volume=42600m3

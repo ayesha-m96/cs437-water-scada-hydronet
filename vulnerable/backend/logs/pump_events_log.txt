@@ -1,0 +1,4 @@
+2026-12-27 00:00:12  Pump-1 START  operator=operator1
+2026-12-27 00:14:55  Pump-1 STOP   operator=operator1
+2026-12-27 00:30:02  Pump-2 START  operator=operator2
+2026-12-27 01:02:40  Pump-3 START  operator=admin

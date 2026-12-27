@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <title>Export Logs - Hydronet SCADA</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#0f1a24; color:#e6edf3; margin:0; padding:2rem; }
+    .card { max-width: 820px; margin: 0 auto; background:#15232f; border:1px solid #243444; border-radius:10px; padding:1.5rem 2rem; }
+    h1 { font-size:1.3rem; margin-top:0; color:#7fd1ff; }
+    ul.avail { list-style:none; padding:0; display:flex; gap:.75rem; flex-wrap:wrap; }
+    ul.avail li a { display:inline-block; background:#1d3140; color:#8adfff; padding:.35rem .8rem; border-radius:6px; text-decoration:none; font-size:.85rem; }
+    ul.avail li a:hover { background:#27465b; }
+    form { margin-top:1.25rem; display:flex; gap:.5rem; }
+    input[type=text] { flex:1; background:#0b141b; color:#d7e3ec; border:1px solid #2d4254; border-radius:6px; padding:.5rem .7rem; font-family:Consolas,monospace; }
+    button { background:#2f7bbf; color:white; border:none; padding:.5rem 1.2rem; border-radius:6px; cursor:pointer; }
+    button:hover { background:#3b8fd8; }
+    pre { background:#0b141b; border:1px solid #2d4254; border-radius:8px; padding:1rem; margin-top:1.25rem; white-space:pre-wrap; word-break:break-all; font-size:.85rem; max-height:360px; overflow:auto; }
+    .error { margin-top:1.25rem; padding:1rem; border-radius:8px; background:#2a1414; border:1px solid #5c1f1f; color:#ffb3b3; }
+    a.back { color:#7fd1ff; }
+    small { color:#8ea2b3; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Export System Logs</h1>
+    <p><small>Download a generated log file. Available logs:</small></p>
+    <ul class="avail">
+      {% for name in available %}
+      <li><a href="{{ url_for('logs_export') }}?file={{ name }}">{{ name }}</a></li>
+      {% endfor %}
+    </ul>
+
+    <form method="GET" action="{{ url_for('logs_export') }}">
+      <input type="text" name="file" placeholder="or type a log filename..." value="{{ filename }}">
+      <button type="submit">Export</button>
+    </form>
+
+    {% if content is not none %}
+    <p style="margin-top:1rem;"><small>Showing: <b>{{ filename }}</b></small></p>
+    <pre>{{ content }}</pre>
+    {% endif %}
+
+    {% if error %}
+    <div class="error"><b>Export failed:</b> {{ error }}</div>
+    {% endif %}
+
+    <p style="margin-top:1.5rem;"><a class="back" href="{{ url_for('dashboard') }}">&larr; Back to dashboard</a></p>
+  </div>
+</body>
+</html>

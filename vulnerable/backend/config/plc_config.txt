@@ -1,0 +1,5 @@
+# Hydronet internal PLC / Modbus endpoint registry
+# INTERNAL USE ONLY -- do not expose outside the control network
+PLC-North-Reservoir    10.0.10.11:502
+PLC-Central-Reservoir  10.0.10.12:502
+PLC-South-Reservoir    10.0.10.13:502
