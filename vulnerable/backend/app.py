@@ -12,6 +12,7 @@ Run:
     python app.py
 Then open http://localhost:5000
 """
+import re
 import os
 from functools import wraps
 
@@ -114,10 +115,6 @@ def reset_set():
 # ---------------------------------------------------------------------------
 # PLACEHOLDERS for your other two vulns (add when the schema/endpoints are set)
 # ---------------------------------------------------------------------------
-# VULN 1.2  SQL injection past a keyword blacklist
-#   TODO: add /search that queries the `reports` table by building the SQL
-#         with raw string concatenation + a weak keyword blacklist.
-#
 # VULN 1.3  SSRF (x3 different features)
 #   TODO: add a feature (e.g. /device-check) that fetches a user-supplied
 #         URL/IP server-side, lettable to reach internal Modbus hosts (port 502).
@@ -333,6 +330,74 @@ def logs_export():
         available=available,
     )
 
+# ---------------------------------------------------------------------------
+# VULN 1.2 -- SQLi past a blacklist filter (strip-based) + client-side layer
+# ---------------------------------------------------------------------------
+# LAYER 1 (client-side JS in search.html): blocks quotes/keywords before submit.
+#          Bypass: Burp/curl send the request directly, skipping the browser.
+# LAYER 2 (here): 20+ keyword blacklist that REMOVES each keyword once,
+#          case-insensitively, then concatenates the result raw into the SQL.
+#   Why it fails:
+#     a) Recursive nesting: removing the inner keyword reforms it, because the
+#        filter does ONE pass and never re-scans. UNUNIONION -> UNION.
+#     b) Inline comments: UN/**/ION has no literal "UNION", so it survives;
+#        MariaDB runs /**/ as whitespace. (Comment must be INSIDE the word.)
+#     c) Hex literals: 0x61646d696e instead of 'admin' smuggles values past it.
+# ---------------------------------------------------------------------------
+
+SQLI_BLACKLIST = [
+    "SELECT", "UNION", "INSERT", "UPDATE", "DELETE", "DROP", "ALTER",
+    "CREATE", "TRUNCATE", "RENAME", "FROM", "WHERE", "JOIN", "HAVING",
+    "ORDER", "GROUP", "INTO", "EXEC", "GRANT", "SLEEP", "BENCHMARK",
+    "INFORMATION_SCHEMA", "DATABASE", "VERSION", "CONCAT",
+    "LOAD_FILE", "OUTFILE",
+]
+
+# For the monitoring log only (classify the RAW term, case-insensitive)
+SQLI_INDICATORS = ["UNION", "SELECT", "--", "#", "/*", "0X", "SLEEP(",
+                   "BENCHMARK(", "INFORMATION_SCHEMA", "'"]
+
+
+def _strip_blacklist(term):
+    """WEAK sanitizer: remove each keyword ONCE, case-insensitive, no re-scan.
+    Stripping is not parameterizing -- that gap is the vulnerability."""
+    cleaned = term
+    for kw in SQLI_BLACKLIST:
+        cleaned = re.sub(kw, "", cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
+@app.route("/reports/search", methods=["GET"])
+@login_required
+def reports_search():
+    term = request.args.get("q", "")
+    results = None
+    error = None
+
+    if term:
+        is_sqli = any(ind in term.upper() for ind in SQLI_INDICATORS)
+        cleaned = _strip_blacklist(term)          # layer 2 "defense"
+
+        # VULNERABLE: cleaned term pasted raw into the query, no parameters.
+        sql = (
+            "SELECT id, title, period, region, summary FROM reports "
+            f"WHERE title LIKE '%{cleaned}%' "
+            f"OR region LIKE '%{cleaned}%' "
+            f"OR summary LIKE '%{cleaned}%'"
+        )
+        try:
+            results = get_db().execute(sql).fetchall()
+        except Exception as e:
+            error = f"Query error: {e}"
+
+        log_from_request(
+            request,
+            attack_type="sqli" if is_sqli else "none",
+            severity="high" if is_sqli else "low",
+            operator=session.get("operator"), blocked=0,
+        )
+
+    return render_template("search.html", term=term, results=results, error=error)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
