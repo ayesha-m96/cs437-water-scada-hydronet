@@ -14,10 +14,13 @@ Then open http://localhost:5000
 """
 import re
 import os
+import random
+import time
+from datetime import datetime, timedelta
 from functools import wraps
 
 from flask import Flask, render_template, request, redirect, url_for, session, flash
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import get_db, init_app
 from lxml import etree
@@ -72,45 +75,166 @@ def logout():
     session.clear()
     return redirect(url_for("login"))
 
+# ---------------------------------------------------------------------------
+# VULN 1.1 -- Insecure password reset (brute-forceable)
+# ---------------------------------------------------------------------------
+# Weak defenses (both deliberately bypassable), per the design doc:
+#   1. Rate limiting keyed on the X-Forwarded-For header (spoofable) -> rotate
+#      the header for a fresh bucket (Burp Intruder cluster bomb).
+#   2. Per-account lockout counter that is RESET whenever a code is requested
+#      -> re-request to wipe the counter. Re-requesting keeps the existing
+#      valid code (realistic "resend"), so the brute-force target stays fixed.
+# Supporting flaws: code is NOT invalidated on a wrong guess, expiry is 24h and
+# never checked on verify, the request step enumerates users, and the code is
+# generated with random.randint (Mersenne Twister, not `secrets` -- documented,
+# not exploited).
+# ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# PASSWORD RESET  ->  VULN 1.1 (insecure password reset, brute-force bypass)
-# ---------------------------------------------------------------------------
-# Build the VULNERABLE version here:
-#   - generate a short numeric reset_code (e.g. 6 digits)
-#   - store it on the operator row, "send" it (print to console is fine for demo)
-#   - verify endpoint accepts UNLIMITED guesses, ignores reset_code_expiry,
-#     and has no lockout  ->  brute-forceable with Burp Intruder
-#
-# The PATCHED version (later, in /patched) will use:
-#   - failed_reset_attempts + lock_until  (rate limit / lockout)
-#   - reset_code_expiry                   (code expires)
-#   - a long random code, single-use
-# ---------------------------------------------------------------------------
+RESET_XFF_LIMIT = 20          # attempts allowed per X-Forwarded-For value / window
+RESET_LOCK_THRESHOLD = 10     # per-account wrong guesses before lockout
+_reset_rate = {}              # { xff_value: (count, window_start_epoch) }
+
+
+def _client_key():
+    # VULNERABLE: trusts the client-settable X-Forwarded-For header.
+    xff = request.headers.get("X-Forwarded-For")
+    return xff.split(",")[0].strip() if xff else (request.remote_addr or "?")
+
+
+def _rate_blocked(key):
+    now = time.time()
+    count, start = _reset_rate.get(key, (0, now))
+    if now - start > 600:          # 10-minute window
+        count, start = 0, now
+    count += 1
+    _reset_rate[key] = (count, start)
+    return count > RESET_XFF_LIMIT
+
 
 @app.route("/reset")
 def reset():
-    return render_template("reset.html")
+    return render_template("reset.html", step=1)
 
 
 @app.route("/reset/request", methods=["POST"])
 def reset_request():
-    # TODO (1.1): create reset_code for request.form['uid'], store it, "send" it.
-    return redirect(url_for("reset"))
+    uid = request.form.get("uid", "").strip()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM operators WHERE username = ? OR email = ?", (uid, uid)
+    ).fetchone()
+
+    if not row:
+        # VULNERABLE: user enumeration (distinct response for unknown accounts).
+        return render_template("reset.html", step=1,
+                               error="No operator account matches that ID or email.")
+
+    # Keep an existing, still-valid code (realistic "resend") so re-requesting
+    # does NOT rotate the brute-force target.
+    existing = row["reset_code"]
+    still_valid = False
+    if existing and row["reset_code_expiry"]:
+        try:
+            still_valid = datetime.utcnow() < row["reset_code_expiry"]
+        except Exception:
+            still_valid = False
+
+    # VULNERABLE: weak RNG + short 6-digit code (only generated when needed).
+    code = existing if still_valid else str(random.randint(100000, 999999))
+
+    # VULNERABLE: expiry absurdly long and never enforced on verify.
+    expiry = datetime.utcnow() + timedelta(hours=24)
+
+    # VULNERABLE: requesting a code RESETS the lockout counter and clears the
+    # lock -> the per-account limit is bypassable by re-requesting.
+    db.execute(
+        "UPDATE operators SET reset_code = ?, reset_code_expiry = ?, "
+        "failed_reset_attempts = 0, lock_until = NULL WHERE id = ?",
+        (code, expiry, row["id"]),
+    )
+
+    print(f"[RESET] recovery code for {row['username']}: {code}")   # 'emailed'
+    session["reset_uid"] = row["username"]
+    session["reset_verified"] = False
+    return render_template("reset.html", step=2, uid=row["username"],
+                           message="A 6-digit recovery code was sent to your registered email.")
 
 
 @app.route("/reset/verify", methods=["POST"])
 def reset_verify():
-    # TODO (1.1): compare submitted code to operators.reset_code.
-    # VULNERABLE: no attempt limit, no expiry check.
-    return redirect(url_for("reset"))
+    uid = session.get("reset_uid")
+    code = request.form.get("code", "").strip()
+    if not uid:
+        return render_template("reset.html", step=1, error="Start a password reset first.")
+
+    db = get_db()
+    row = db.execute("SELECT * FROM operators WHERE username = ?", (uid,)).fetchone()
+    if not row:
+        return render_template("reset.html", step=1, error="Start a password reset first.")
+
+    # Weak defense 1: rate limit keyed on X-Forwarded-For (spoofable).
+    if _rate_blocked(_client_key()):
+        log_from_request(request, attack_type="bruteforce", severity="high",
+                         operator=uid, blocked=1)
+        return render_template("reset.html", step=2, uid=uid,
+                               error="Too many attempts from your address. Try again later.")
+
+    # Weak defense 2: per-account lockout (reset whenever a new code is requested).
+    if row["lock_until"]:
+        try:
+            locked = datetime.utcnow() < row["lock_until"]
+        except Exception:
+            locked = False
+
+        if locked:
+            log_from_request(request, attack_type="bruteforce", severity="high",
+                             operator=uid, blocked=1)
+            return render_template("reset.html", step=2, uid=uid,
+                                   error="Account temporarily locked. Request a new code.")
+
+    # VULNERABLE: expiry NOT checked; code NOT invalidated on a wrong guess.
+    if code == str(row["reset_code"]):
+        session["reset_verified"] = True
+        log_from_request(request, attack_type="bruteforce", severity="high",
+                         operator=uid, blocked=0)
+        return render_template("reset.html", step=3, uid=uid,
+                               message="Code accepted. Set a new password.")
+
+    # wrong guess -> bump the per-account counter, lock at the threshold
+    attempts = (row["failed_reset_attempts"] or 0) + 1
+    lock_val = (datetime.utcnow() + timedelta(minutes=15)) \
+        if attempts >= RESET_LOCK_THRESHOLD else None
+    db.execute(
+        "UPDATE operators SET failed_reset_attempts = ?, lock_until = ? WHERE id = ?",
+        (attempts, lock_val, row["id"]),
+    )
+    log_from_request(request, attack_type="bruteforce", severity="high",
+                     operator=uid, blocked=0)
+    return render_template("reset.html", step=2, uid=uid, error="Incorrect code.")
 
 
 @app.route("/reset/set", methods=["POST"])
 def reset_set():
-    # TODO (1.1): set the new password_hash once the code was accepted.
-    return redirect(url_for("login"))
+    uid = session.get("reset_uid")
+    if not uid or not session.get("reset_verified"):
+        return render_template("reset.html", step=1, error="Verify a recovery code first.")
 
+    new_pw = request.form.get("password", "")
+    confirm = request.form.get("confirm", "")
+    if not new_pw or new_pw != confirm:
+        return render_template("reset.html", step=3, uid=uid, error="Passwords do not match.")
+
+    db = get_db()
+    db.execute(
+        "UPDATE operators SET password_hash = ?, reset_code = NULL, "
+        "reset_code_expiry = NULL, failed_reset_attempts = 0, lock_until = NULL "
+        "WHERE username = ?",
+        (generate_password_hash(new_pw), uid),
+    )
+    session.pop("reset_uid", None)
+    session.pop("reset_verified", None)
+    flash("Password updated. Please sign in.")
+    return redirect(url_for("login"))
 
 # ---------------------------------------------------------------------------
 # PLACEHOLDERS for your other two vulns (add when the schema/endpoints are set)
@@ -400,4 +524,4 @@ def reports_search():
     return render_template("search.html", term=term, results=results, error=error)
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=True, threaded=True)
